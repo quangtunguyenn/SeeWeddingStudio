@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Dress, DressCategory } from "@/types";
-import { Flip, gsap } from "@/lib/gsap";
+import { Flip, ScrollTrigger, gsap } from "@/lib/gsap";
 import { useReveal } from "@/hooks/useReveal";
 import { Lightbox } from "@/components/ui/Lightbox";
 import { Sparkle } from "@/components/ui/Ornaments";
@@ -22,19 +22,39 @@ export function DressCollection({ dresses }: { dresses: Dress[] }) {
   const ref = useReveal<HTMLElement>();
   const grid = useRef<HTMLDivElement>(null);
   const flipState = useRef<Flip.FlipState | null>(null);
+  const fromHeight = useRef(0);
   const [filter, setFilter] = useState<Filter>("all");
   const [viewer, setViewer] = useState<{ dress: Dress; index: number } | null>(null);
 
   const changeFilter = (f: Filter) => {
     if (f === filter || !grid.current) return;
     flipState.current = Flip.getState(grid.current.querySelectorAll("[data-dress]"));
+    fromHeight.current = grid.current.offsetHeight;
     setFilter(f);
   };
 
   useLayoutEffect(() => {
-    if (!flipState.current || !grid.current) return;
+    const g = grid.current;
+    if (!flipState.current || !g) return;
+    // absolute:true rút các thẻ khỏi luồng → lưới sụp chiều cao, section dưới trồi lên che.
+    // Giữ chiều cao lưới trong lúc Flip rồi chuyển mượt sang chiều cao mới.
+    const toHeight = g.offsetHeight;
+    gsap.killTweensOf(g);
+    gsap.fromTo(
+      g,
+      { height: fromHeight.current },
+      {
+        height: toHeight,
+        duration: 0.8,
+        ease: "expo.inOut",
+        onComplete: () => {
+          gsap.set(g, { clearProps: "height" });
+          ScrollTrigger.refresh();
+        },
+      },
+    );
     Flip.from(flipState.current, {
-      targets: grid.current.querySelectorAll("[data-dress]"),
+      targets: g.querySelectorAll("[data-dress]"),
       duration: 0.8,
       ease: "expo.inOut",
       absolute: true,

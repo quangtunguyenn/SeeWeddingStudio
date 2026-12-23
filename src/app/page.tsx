@@ -33,7 +33,7 @@ export default async function HomePage() {
         <Process steps={content.processSteps} />
         <Moments images={content.momentImages} />
         <Faq faqs={content.faqs} />
-        <Booking services={content.services} concepts={content.concepts} />
+        <Booking services={content.services} concepts={content.concepts} dresses={content.dresses} />
         <Contact />
       </main>
       <Footer />

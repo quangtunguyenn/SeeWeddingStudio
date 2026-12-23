@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import type { BookingRequest, BookingResult, Concept, Service, ServiceInterest } from "@/types";
+import type { BookingRequest, BookingResult, Concept, Dress, Service, ServiceInterest } from "@/types";
 import { submitBooking } from "@/services/booking";
 import { onSelectDress } from "@/lib/booking-bus";
 import { gsap } from "@/lib/gsap";
@@ -13,16 +13,31 @@ import { ArchLines, Sparkle, WaveDivider } from "@/components/ui/Ornaments";
 
 type FieldErrors = Extract<BookingResult, { ok: false }>["fieldErrors"];
 
+const NEED_ADVICE = "Cần tư vấn";
+const dressGroups = [
+  { id: "ao-dai", label: "Áo dài cưới" },
+  { id: "vay-cuoi", label: "Váy cưới" },
+] as const;
+// Mũi tên nhỏ cho ô chọn (appearance-none ẩn mũi tên mặc định của trình duyệt)
+const chevron: React.CSSProperties = {
+  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23fbf9f6' stroke-opacity='.6' stroke-width='1.2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E")`,
+  backgroundRepeat: "no-repeat",
+  backgroundPosition: "right 0.25rem center",
+  backgroundSize: "0.7rem",
+  paddingRight: "1.75rem",
+};
+const dressLabel = (d: Dress) => `${d.code} — ${d.name}`;
+
 const empty: BookingRequest = { fullName: "", phone: "", services: [], concept: "", dress: "", preferredDate: "", message: "" };
 
-export function Booking({ services, concepts }: { services: Service[]; concepts: Concept[] }) {
+export function Booking({ services, concepts, dresses }: { services: Service[]; concepts: Concept[]; dresses: Dress[] }) {
   const ref = useReveal<HTMLElement>();
   const [form, setForm] = useState<BookingRequest>(empty);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [message, setMessage] = useState("");
   const [reference, setReference] = useState("");
-  const dressInput = useRef<HTMLInputElement>(null);
+  const dressInput = useRef<HTMLSelectElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
 
   useEffect(
@@ -163,7 +178,7 @@ export function Booking({ services, concepts }: { services: Service[]; concepts:
 
                 <div className="grid gap-9 sm:grid-cols-2">
                   <Field label="Concept yêu thích" labelCls={label}>
-                    <select className={`${input} appearance-none`} value={form.concept} onChange={(e) => set("concept", e.target.value)}>
+                    <select className={`${input} appearance-none cursor-pointer`} style={chevron} value={form.concept} onChange={(e) => set("concept", e.target.value)}>
                       <option value="" className="bg-ink">Chưa chọn / cần tư vấn</option>
                       {concepts.map((c) => (
                         <option key={c.id} value={`${c.name} ${c.nameAccent}`} className="bg-ink">
@@ -178,7 +193,21 @@ export function Booking({ services, concepts }: { services: Service[]; concepts:
                 </div>
 
                 <Field label="Mẫu váy / áo dài muốn thử" labelCls={label}>
-                  <input ref={dressInput} className={input} value={form.dress} onChange={(e) => set("dress", e.target.value)} placeholder="VD: SW-AD03 — Áo dài Bạch Liên" />
+                  <select ref={dressInput} className={`${input} appearance-none cursor-pointer`} style={chevron} value={form.dress} onChange={(e) => set("dress", e.target.value)}>
+                    <option value="" className="bg-ink">Chưa chọn</option>
+                    <option value={NEED_ADVICE} className="bg-ink">{NEED_ADVICE}</option>
+                    {dressGroups.map((g) => (
+                      <optgroup key={g.id} label={g.label} className="bg-ink">
+                        {dresses
+                          .filter((d) => d.category === g.id)
+                          .map((d) => (
+                            <option key={d.id} value={dressLabel(d)} className="bg-ink">
+                              {dressLabel(d)}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                  </select>
                 </Field>
 
                 <Field label="Lời nhắn" labelCls={label}>
