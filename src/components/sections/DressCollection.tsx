@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Dress, DressCategory } from "@/types";
-import { Flip, ScrollTrigger, gsap } from "@/lib/gsap";
+import { ScrollTrigger, gsap } from "@/lib/gsap";
 import { useReveal } from "@/hooks/useReveal";
 import { Lightbox } from "@/components/ui/Lightbox";
 import { Sparkle } from "@/components/ui/Ornaments";
@@ -19,52 +19,73 @@ const filters: { id: Filter; label: string }[] = [
 
 export function DressCollection({ dresses }: { dresses: Dress[] }) {
   const lenis = useLenis();
-  const ref = useReveal<HTMLElement>();
   const grid = useRef<HTMLDivElement>(null);
-  const flipState = useRef<Flip.FlipState | null>(null);
-  const fromHeight = useRef(0);
+  const tl = useRef<gsap.core.Timeline | null>(null);
+  const lockedHeight = useRef(0);
+  const intro = useRef<ScrollTrigger | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [active, setActive] = useState<Filter>("all");
   const [viewer, setViewer] = useState<{ dress: Dress; index: number } | null>(null);
 
+  const cards = () => gsap.utils.toArray<HTMLElement>(grid.current?.querySelectorAll("[data-dress]:not(.hidden)") ?? []);
+
+  // Hiệu ứng xuất hiện lần đầu của lưới (tự quản lý, để bộ lọc không xung đột với reveal chung)
+  const ref = useReveal<HTMLElement>(() => {
+    const g = grid.current;
+    if (!g) return;
+    gsap.set(g.children, { autoAlpha: 0, y: 40 });
+    intro.current = ScrollTrigger.create({
+      trigger: g,
+      start: "top 85%",
+      once: true,
+      onEnter: () => gsap.to(cards(), { autoAlpha: 1, y: 0, duration: 1, stagger: 0.08, ease: "expo.out", overwrite: true }),
+    });
+  });
+
+  /**
+   * Chuyển bộ lọc ổn định: các thẻ luôn nằm trong luồng (không absolute) →
+   * 1) giữ cố định chiều cao lưới, mờ các thẻ hiện tại
+   * 2) đổi danh sách  3) chiều cao lưới chuyển mượt sang mới + thẻ mới hiện lần lượt.
+   * Bấm liên tục: timeline cũ bị huỷ, luôn đi tới trạng thái cuối cùng được chọn.
+   */
   const changeFilter = (f: Filter) => {
-    if (f === filter || !grid.current) return;
-    flipState.current = Flip.getState(grid.current.querySelectorAll("[data-dress]"));
-    fromHeight.current = grid.current.offsetHeight;
-    setFilter(f);
+    const g = grid.current;
+    if (f === active || !g) return;
+    setActive(f);
+    intro.current?.kill();
+    intro.current = null;
+    tl.current?.kill();
+    lockedHeight.current = g.offsetHeight;
+    gsap.set(g, { height: lockedHeight.current, overflow: "hidden" });
+    tl.current = gsap
+      .timeline()
+      .to(cards(), { autoAlpha: 0, y: 24, duration: 0.3, stagger: 0.02, ease: "power2.in", overwrite: true })
+      .add(() => setFilter(f));
   };
 
   useLayoutEffect(() => {
     const g = grid.current;
-    if (!flipState.current || !g) return;
-    // absolute:true rút các thẻ khỏi luồng → lưới sụp chiều cao, section dưới trồi lên che.
-    // Giữ chiều cao lưới trong lúc Flip rồi chuyển mượt sang chiều cao mới.
-    const toHeight = g.offsetHeight;
-    gsap.killTweensOf(g);
-    gsap.fromTo(
-      g,
-      { height: fromHeight.current },
-      {
-        height: toHeight,
-        duration: 0.8,
-        ease: "expo.inOut",
+    if (!g || !tl.current) return;
+    const items = cards();
+    gsap.set(items, { autoAlpha: 0, y: 30 });
+    // đo chiều cao tự nhiên với danh sách mới
+    gsap.set(g, { height: "auto" });
+    const target = g.offsetHeight;
+    gsap.set(g, { height: lockedHeight.current });
+    tl.current = gsap
+      .timeline({
         onComplete: () => {
-          gsap.set(g, { clearProps: "height" });
+          gsap.set(g, { clearProps: "height,overflow" });
           ScrollTrigger.refresh();
+          lenis?.resize();
         },
-      },
-    );
-    Flip.from(flipState.current, {
-      targets: g.querySelectorAll("[data-dress]"),
-      duration: 0.8,
-      ease: "expo.inOut",
-      absolute: true,
-      stagger: 0.03,
-      onEnter: (els) => gsap.fromTo(els, { autoAlpha: 0, scale: 0.85 }, { autoAlpha: 1, scale: 1, duration: 0.7, delay: 0.2 }),
-      onLeave: (els) => gsap.to(els, { autoAlpha: 0, scale: 0.85, duration: 0.5 }),
-    });
-    flipState.current = null;
+      })
+      .to(g, { height: target, duration: 0.6, ease: "expo.inOut" })
+      .to(items, { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.06, ease: "expo.out" }, 0.15);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter]);
 
+  useLayoutEffect(() => () => void tl.current?.kill(), []);
 
   return (
     <section ref={ref} id="kho-vay" className="cv-auto relative bg-ivory pb-24 pt-16 md:pb-36 md:pt-24">
@@ -86,11 +107,11 @@ export function DressCollection({ dresses }: { dresses: Dress[] }) {
               <button
                 key={f.id}
                 role="tab"
-                aria-selected={filter === f.id}
+                aria-selected={active === f.id}
                 type="button"
                 onClick={() => changeFilter(f.id)}
                 className={`relative rounded-full border px-5 py-2.5 text-[0.65rem] font-semibold uppercase tracking-[0.2em] transition-all duration-500 ${
-                  filter === f.id ? "border-ink bg-ink text-paper" : "border-ink/20 hover:border-ink"
+                  active === f.id ? "border-ink bg-ink text-paper" : "border-ink/20 hover:border-ink"
                 }`}
               >
                 {f.label}
@@ -99,11 +120,11 @@ export function DressCollection({ dresses }: { dresses: Dress[] }) {
           </div>
         </div>
 
-        <div ref={grid} data-reveal="stagger" className="mt-14 grid grid-cols-2 gap-x-3 gap-y-10 md:mt-20 md:gap-x-6 md:gap-y-14 lg:grid-cols-3">
+        <div ref={grid} className="mt-14 grid grid-cols-2 gap-x-3 gap-y-10 md:mt-20 md:gap-x-6 md:gap-y-14 lg:grid-cols-3">
           {dresses.map((d) => {
             const visible = filter === "all" || d.category === filter;
             return (
-              <article key={d.id} data-dress data-flip-id={d.id} className={`group ${visible ? "" : "hidden"}`}>
+              <article key={d.id} data-dress className={`group ${visible ? "" : "hidden"}`}>
                 <button
                   type="button"
                   onClick={() => setViewer({ dress: d, index: 0 })}
