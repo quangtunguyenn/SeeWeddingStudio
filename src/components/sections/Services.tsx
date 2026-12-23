@@ -179,7 +179,8 @@ export function Services({ services, audiences }: { services: Service[]; audienc
 
       {/* ---------- Dành cho ai ---------- */}
       <div className="relative">
-        <WaveDivider className="absolute inset-x-0 -top-px h-12 w-full rotate-180 text-paper md:h-20" />
+        {/* z-10: sóng nằm trên cả ảnh bên phải → mép trên của khối tối + ảnh cùng một đường cong */}
+        <WaveDivider className="pointer-events-none absolute inset-x-0 -top-px z-10 h-12 w-full rotate-180 text-paper md:h-20" />
         <div className="speckle grid bg-ink text-paper lg:grid-cols-2">
           <div className="px-6 pb-20 pt-24 md:px-16 md:pb-28 md:pt-36">
             <p data-reveal="up" className="eyebrow text-taupe">
@@ -195,8 +196,7 @@ export function Services({ services, audiences }: { services: Service[]; audienc
             </h2>
             <ul className="mt-12 space-y-8">
               {audiences.map((a, i) => (
-                <li key={a.id} data-reveal="up" data-delay={i * 0.1} className="grid grid-cols-[2.5rem_1fr] gap-4">
-                  <Sparkle className="mt-1 h-5 w-5 text-taupe" />
+                <li key={a.id} data-reveal="up" data-delay={i * 0.1}>
                   <div>
                     <h3 className="text-sm font-bold uppercase tracking-[0.18em]">{a.title}</h3>
                     <p className="mt-2 max-w-md text-[0.92rem] leading-relaxed text-paper/65">{a.description}</p>

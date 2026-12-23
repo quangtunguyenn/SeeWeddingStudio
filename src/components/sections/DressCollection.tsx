@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Dress, DressCategory } from "@/types";
 import { ScrollTrigger, gsap } from "@/lib/gsap";
 import { useReveal } from "@/hooks/useReveal";
@@ -21,10 +22,9 @@ export function DressCollection({ dresses }: { dresses: Dress[] }) {
   const lenis = useLenis();
   const grid = useRef<HTMLDivElement>(null);
   const tl = useRef<gsap.core.Timeline | null>(null);
-  const lockedHeight = useRef(0);
   const intro = useRef<ScrollTrigger | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [active, setActive] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>("all"); // danh sách đang hiển thị trong lưới
+  const [active, setActive] = useState<Filter>("all"); // tab đang chọn (đổi ngay khi bấm)
   const [viewer, setViewer] = useState<{ dress: Dress; index: number } | null>(null);
 
   const cards = () => gsap.utils.toArray<HTMLElement>(grid.current?.querySelectorAll("[data-dress]:not(.hidden)") ?? []);
@@ -42,53 +42,53 @@ export function DressCollection({ dresses }: { dresses: Dress[] }) {
     });
   });
 
+  useEffect(() => () => void tl.current?.kill(), []);
+
   /**
-   * Chuyển bộ lọc ổn định: các thẻ luôn nằm trong luồng (không absolute) →
-   * 1) giữ cố định chiều cao lưới, mờ các thẻ hiện tại
-   * 2) đổi danh sách  3) chiều cao lưới chuyển mượt sang mới + thẻ mới hiện lần lượt.
-   * Bấm liên tục: timeline cũ bị huỷ, luôn đi tới trạng thái cuối cùng được chọn.
+   * Chuyển bộ lọc ổn định, không bao giờ làm lộ section bên dưới:
+   * - Lưới LUÔN có chiều cao cố định (khoá → tween) từ lúc bấm tới khi mọi hiệu ứng xong; chỉ thả
+   *   chiều cao ở cuối cùng. Các thẻ luôn nằm trong luồng (không absolute).
+   * - Đổi danh sách bằng flushSync ngay trong timeline → DOM cập nhật đồng bộ, đo & chạy hiệu ứng
+   *   liền mạch, không phụ thuộc lịch render của React (kể cả khi bấm A → B → A thật nhanh).
+   * - Bấm liên tục: huỷ timeline đang chạy, đi thẳng tới lựa chọn cuối cùng.
    */
-  const changeFilter = (f: Filter) => {
+  const changeFilter = (next: Filter) => {
     const g = grid.current;
-    if (f === active || !g) return;
-    setActive(f);
+    if (!g || next === active) return;
+    setActive(next);
     intro.current?.kill();
     intro.current = null;
     tl.current?.kill();
-    lockedHeight.current = g.offsetHeight;
-    gsap.set(g, { height: lockedHeight.current, overflow: "hidden" });
+
+    const from = g.offsetHeight;
+    gsap.set(g, { height: from, overflow: "hidden" });
+
+    const swap = () => {
+      flushSync(() => setFilter(next));
+      const items = cards();
+      gsap.set(items, { autoAlpha: 0, y: 30 });
+      gsap.set(g, { height: "auto" });
+      const to = g.offsetHeight;
+      gsap.set(g, { height: from });
+      tl.current = gsap
+        .timeline({
+          onComplete: () => {
+            gsap.set(g, { clearProps: "height,overflow" });
+            if (to !== from) ScrollTrigger.refresh(); // vị trí các section phía dưới đã đổi
+          },
+        })
+        .to(g, { height: to, duration: to === from ? 0 : 0.6, ease: "expo.inOut" }, 0)
+        .to(items, { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.06, ease: "expo.out", overwrite: true }, 0.12);
+    };
+
     tl.current = gsap
       .timeline()
       .to(cards(), { autoAlpha: 0, y: 24, duration: 0.3, stagger: 0.02, ease: "power2.in", overwrite: true })
-      .add(() => setFilter(f));
+      .add(swap);
   };
 
-  useLayoutEffect(() => {
-    const g = grid.current;
-    if (!g || !tl.current) return;
-    const items = cards();
-    gsap.set(items, { autoAlpha: 0, y: 30 });
-    // đo chiều cao tự nhiên với danh sách mới
-    gsap.set(g, { height: "auto" });
-    const target = g.offsetHeight;
-    gsap.set(g, { height: lockedHeight.current });
-    tl.current = gsap
-      .timeline({
-        onComplete: () => {
-          gsap.set(g, { clearProps: "height,overflow" });
-          ScrollTrigger.refresh();
-          lenis?.resize();
-        },
-      })
-      .to(g, { height: target, duration: 0.6, ease: "expo.inOut" })
-      .to(items, { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.06, ease: "expo.out" }, 0.15);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]);
-
-  useLayoutEffect(() => () => void tl.current?.kill(), []);
-
   return (
-    <section ref={ref} id="kho-vay" className="cv-auto relative bg-ivory pb-24 pt-16 md:pb-36 md:pt-24">
+    <section ref={ref} id="kho-vay" className="relative bg-ivory pb-24 pt-16 md:pb-36 md:pt-24">
       <div className="mx-auto max-w-7xl px-5 md:px-10">
         <div className="flex flex-col gap-10 md:flex-row md:items-end md:justify-between">
           <div>

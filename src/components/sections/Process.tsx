@@ -37,7 +37,7 @@ export function Process({ steps }: { steps: ProcessStep[] }) {
   });
 
   return (
-    <section ref={ref} id="quy-trinh" className="cv-auto speckle relative overflow-hidden bg-ink py-24 text-paper md:py-36">
+    <section ref={ref} id="quy-trinh" className="speckle relative overflow-hidden bg-ink py-24 text-paper md:py-36">
       <div className="mx-auto max-w-6xl px-6 md:px-10">
         <div className="flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between">
           <h2>
